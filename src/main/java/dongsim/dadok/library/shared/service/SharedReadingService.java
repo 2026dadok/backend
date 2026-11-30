@@ -116,8 +116,8 @@ public class SharedReadingService {
                 .filter(it -> it.getUserId().equals(userId))
                 .findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "공동 읽기 참여자가 아닙니다."));
-        if (request.currentPage() < member.getCurrentPage()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "읽은 페이지는 이전 진행도보다 낮게 설정할 수 없습니다.");
+        if (request.currentPage() <= member.getCurrentPage()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "읽은 페이지는 이전 진행도보다 높게 설정해야 합니다.");
         }
 
         int before = member.getCurrentPage();

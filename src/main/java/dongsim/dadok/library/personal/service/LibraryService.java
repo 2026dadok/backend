@@ -96,8 +96,8 @@ public class LibraryService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "현재 페이지는 책의 전체 페이지를 넘을 수 없습니다.");
         }
         int before = libraryBook.getCurrentPage();
-        if (request.currentPage() < before) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "읽은 페이지는 이전 진행도보다 낮게 설정할 수 없습니다.");
+        if (request.currentPage() <= before) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "읽은 페이지는 이전 진행도보다 높게 설정해야 합니다.");
         }
         int gainedXp = 0;
         boolean wasCompleted = libraryBook.getCompletedAt() != null;
