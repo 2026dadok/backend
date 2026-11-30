@@ -16,7 +16,8 @@ public class AiRateLimitWebConfig implements WebMvcConfigurer {
         registry.addInterceptor(aiRateLimitInterceptor)
                 .addPathPatterns(
                         "/api/v1/reviews/interview",
-                        "/api/v1/reviews/generate"
+                        "/api/v1/reviews/generate",
+                        "/shared-readings/*/reflections/ai"
                 );
     }
 }

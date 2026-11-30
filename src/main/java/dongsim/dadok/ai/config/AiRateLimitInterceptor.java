@@ -27,6 +27,7 @@ public class AiRateLimitInterceptor implements HandlerInterceptor {
             "/api/v1/reviews/interview", new Limit(10),
             "/api/v1/reviews/generate", new Limit(2)
     );
+    private static final Limit SHARED_REFLECTION_LIMIT = new Limit(2);
 
     private final ObjectMapper objectMapper;
     private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
@@ -41,7 +42,7 @@ public class AiRateLimitInterceptor implements HandlerInterceptor {
             HttpServletResponse response,
             Object handler
     ) throws IOException {
-        Limit limit = LIMITS.get(request.getRequestURI());
+        Limit limit = limitFor(request.getRequestURI());
         if (limit == null) {
             return true;
         }
@@ -59,6 +60,17 @@ public class AiRateLimitInterceptor implements HandlerInterceptor {
         }
 
         return true;
+    }
+
+    private Limit limitFor(String path) {
+        Limit exactLimit = LIMITS.get(path);
+        if (exactLimit != null) {
+            return exactLimit;
+        }
+        if (path.startsWith("/shared-readings/") && path.endsWith("/reflections/ai")) {
+            return SHARED_REFLECTION_LIMIT;
+        }
+        return null;
     }
 
     private String authenticatedUserId() {

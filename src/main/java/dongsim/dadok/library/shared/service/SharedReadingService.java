@@ -1,6 +1,10 @@
 package dongsim.dadok.library.shared.service;
 
 import dongsim.dadok.achievement.service.AchievementService;
+import dongsim.dadok.ai.client.AiServerClient;
+import dongsim.dadok.ai.domain.dto.AiReviewRequest;
+import dongsim.dadok.ai.domain.dto.AiReviewResponse;
+import dongsim.dadok.ai.service.AiSharedReflectionIdempotencyStore;
 import dongsim.dadok.library.shared.domain.dto.*;
 import dongsim.dadok.library.shared.domain.entity.*;
 import dongsim.dadok.library.shared.repository.DailyReflectionRepository;
@@ -34,6 +38,8 @@ public class SharedReadingService {
     private final UserRepository userRepository;
     private final QuestService questService;
     private final AchievementService achievementService;
+    private final AiServerClient aiServerClient;
+    private final AiSharedReflectionIdempotencyStore aiSharedReflectionIdempotencyStore;
 
     public SharedReadingService(
             SharedReadingRepository sharedReadingRepository,
@@ -41,7 +47,9 @@ public class SharedReadingService {
             BookRepository bookRepository,
             UserRepository userRepository,
             QuestService questService,
-            AchievementService achievementService
+            AchievementService achievementService,
+            AiServerClient aiServerClient,
+            AiSharedReflectionIdempotencyStore aiSharedReflectionIdempotencyStore
     ) {
         this.achievementService = achievementService;
         this.sharedReadingRepository = sharedReadingRepository;
@@ -49,6 +57,8 @@ public class SharedReadingService {
         this.bookRepository = bookRepository;
         this.userRepository = userRepository;
         this.questService = questService;
+        this.aiServerClient = aiServerClient;
+        this.aiSharedReflectionIdempotencyStore = aiSharedReflectionIdempotencyStore;
     }
 
     @Transactional
@@ -142,16 +152,66 @@ public class SharedReadingService {
 
     @Transactional
     public Long createReflection(String userId, Long sharedReadingId, CreateReflectionRequest request) {
+        ReflectionContext context = prepareReflectionCreation(userId, sharedReadingId);
+        DailyReflection reflection = new DailyReflection(
+                context.sharedReading(), userId, context.readingDay(), request.content().trim());
+        return dailyReflectionRepository.save(reflection).getReflectionId();
+    }
+
+    @Transactional
+    public AiReflectionResponse generateAiReflection(
+            String userId,
+            Long sharedReadingId,
+            String idempotencyKey,
+            AiReflectionRequest request
+    ) {
+        return aiSharedReflectionIdempotencyStore.execute(
+                userId,
+                sharedReadingId,
+                idempotencyKey,
+                request,
+                () -> generateAiReflectionOnce(userId, sharedReadingId, request)
+        );
+    }
+
+    private AiReflectionResponse generateAiReflectionOnce(
+            String userId,
+            Long sharedReadingId,
+            AiReflectionRequest request
+    ) {
+        ReflectionContext context = prepareReflectionCreation(userId, sharedReadingId);
+        AiReviewResponse aiResponse = aiServerClient.generateReview(
+                new AiReviewRequest(request.bookTitle(), request.author(), request.messages())
+        );
+        if (aiResponse.reviewContent() == null || aiResponse.reviewContent().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 서버 응답에 감상문이 없습니다.");
+        }
+
+        DailyReflection reflection = dailyReflectionRepository.save(new DailyReflection(
+                context.sharedReading(), userId, context.readingDay(), aiResponse.reviewContent().trim()));
+        List<String> newAchievements;
+        try {
+            newAchievements = achievementService.checkFeelingCount(userId);
+        } catch (RuntimeException e) {
+            newAchievements = List.of();
+        }
+        return new AiReflectionResponse(reflection.getReflectionId(), reflection.getContent(), newAchievements);
+    }
+
+    private ReflectionContext prepareReflectionCreation(String userId, Long sharedReadingId) {
         SharedReading sharedReading = getParticipantReading(userId, sharedReadingId);
+        if (sharedReading.getStatus() == SharedReadingStatus.COMPLETED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "종료된 공동 읽기입니다.");
+        }
         // "하루 한 번"은 24시간 간격이 아니라 날짜가 바뀌면 새 감상문을 쓸 수 있게 처리한다.
         int readingDay = (int) ChronoUnit.DAYS.between(
                 sharedReading.getCreatedAt().toLocalDate(), LocalDateTime.now().toLocalDate()
         ) + 1;
-        if (dailyReflectionRepository.existsBySharedReadingSharedReadingIdAndUserIdAndReadingDay(sharedReadingId, userId, readingDay)) {
+        if (dailyReflectionRepository.existsBySharedReadingSharedReadingIdAndUserIdAndReadingDay(
+                sharedReadingId, userId, readingDay)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "오늘의 감상문은 이미 작성했습니다.");
         }
-        DailyReflection reflection = new DailyReflection(sharedReading, userId, readingDay, request.content().trim());
-        return dailyReflectionRepository.save(reflection).getReflectionId();
+        return new ReflectionContext(sharedReading, readingDay);
     }
 
     public List<ReflectionResponse> getReflections(String userId, Long sharedReadingId, String target) {
@@ -186,6 +246,9 @@ public class SharedReadingService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "공동 읽기 참여자만 볼 수 있습니다.");
         }
         return sharedReading;
+    }
+
+    private record ReflectionContext(SharedReading sharedReading, int readingDay) {
     }
 
     private SharedReadingResponse toResponse(SharedReading sharedReading, String viewerUserId) {
