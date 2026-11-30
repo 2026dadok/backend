@@ -25,6 +25,9 @@ import java.util.Optional;
 @Transactional(readOnly = true)
 public class SharedReadingService {
 
+    private static final String UNKNOWN = "미상";
+    private static final String DEFAULT_GENRE = "기타";
+
     private final SharedReadingRepository sharedReadingRepository;
     private final DailyReflectionRepository dailyReflectionRepository;
     private final BookRepository bookRepository;
@@ -113,8 +116,8 @@ public class SharedReadingService {
                 .filter(it -> it.getUserId().equals(userId))
                 .findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "공동 읽기 참여자가 아닙니다."));
-        if (request.currentPage() < member.getCurrentPage()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "읽은 페이지는 이전 진행도보다 낮게 설정할 수 없습니다.");
+        if (request.currentPage() <= member.getCurrentPage()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "읽은 페이지는 이전 진행도보다 높게 설정해야 합니다.");
         }
 
         int before = member.getCurrentPage();
@@ -214,7 +217,11 @@ public class SharedReadingService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "책 번호 또는 제목이 필요합니다.");
         }
         String title = request.title().trim();
-        String author = request.author() == null ? null : request.author().trim();
+        // 기존 DB에 author NOT NULL 제약이 남아 있을 수 있으므로,
+        // 조회용 값은 null을 유지하되 새로 저장할 때는 기본값을 넣는다.
+        String author = request.author() == null || request.author().isBlank()
+                ? null
+                : request.author().trim();
         String isbn = request.isbn() == null || request.isbn().isBlank() ? null : request.isbn().trim();
         int pages = request.totalPage() == null ? 0 : request.totalPage();
         if (isbn != null) {
@@ -222,7 +229,16 @@ public class SharedReadingService {
             if (byIsbn != null) return byIsbn;
         }
         return bookRepository.findFirstByBookTitleAndAuthor(title, author)
-                .orElseGet(() -> bookRepository.save(new Book(title, null, null, author, null, isbn, pages, null)));
+                .orElseGet(() -> bookRepository.save(new Book(
+                        title,
+                        null,
+                        UNKNOWN,
+                        author == null ? UNKNOWN : author,
+                        DEFAULT_GENRE,
+                        isbn,
+                        pages,
+                        null
+                )));
     }
 
     private String getUserName(String userId) {
