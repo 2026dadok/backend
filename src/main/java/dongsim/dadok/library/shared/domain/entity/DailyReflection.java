@@ -34,7 +34,7 @@ public class DailyReflection {
     @Column(name = "reading_day", nullable = false)
     private int readingDay;
 
-    @Column(nullable = false, length = 300)
+    @Column(nullable = false, length = 1000)
     private String content;
 
     @Column(name = "created_at", nullable = false)

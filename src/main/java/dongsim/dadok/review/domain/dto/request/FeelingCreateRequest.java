@@ -11,6 +11,6 @@ public record FeelingCreateRequest(
         @JsonAlias({"bookID", "book_id"}) @NotNull Long bookId,
         @JsonProperty("feeling_content") @JsonAlias("content")
         @NotBlank(message = "감상문 내용을 작성해주세요.")
-        @Size(max = 300, message = "감상문은 최대 300자까지 작성할 수 있습니다.") String content
+        @Size(max = 1000, message = "감상문은 최대 1,000자까지 작성할 수 있습니다.") String content
 ) {
 }
