@@ -115,7 +115,7 @@ public class NoteController {
     }
 
     private int pageOf(NoteRequest request) {
-        return request.bookPage() == null ? 0 : request.bookPage();
+        return request.bookPage();
     }
 
     private LocalDate dateOf(NoteRequest request) {

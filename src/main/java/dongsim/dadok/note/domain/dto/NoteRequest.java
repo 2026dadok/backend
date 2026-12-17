@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
@@ -13,7 +14,9 @@ import java.time.LocalDate;
 public record NoteRequest(
         @JsonAlias({"bookID", "book_id"}) Long bookId,
         @JsonProperty("note_ID") @JsonAlias({"note_id", "noteId"}) Long noteId,
-        @JsonProperty("book_page") @JsonAlias("page") @Min(0) Integer bookPage,
+        @JsonProperty("book_page") @JsonAlias("page")
+        @NotNull(message = "쪽수를 입력해주세요.")
+        @Min(0) Integer bookPage,
         LocalDate date,
         @JsonProperty("note_content") @JsonAlias("content")
         @NotBlank(message = "인용구를 입력해주세요.")
